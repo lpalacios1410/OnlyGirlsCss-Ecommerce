@@ -54,23 +54,15 @@ export class ProductController{
     }
 
   static async create (req: Request, res: Response): Promise<void> {
-        const { nombre, tipo, precio, image_url } = req.body;
+        // Los campos requeridos ya los valida el schema (validateCreate) antes
+        // de llegar aquí; los errores del modelo se propagan al middleware de
+        // errores para no filtrar detalles de la base de datos al cliente.
+        const newProduct = await ProductModel.create(req.body);
 
-        if (!nombre || !tipo || !precio || !image_url) {
-            res.status(400).json({ error: "Faltan campos requeridos: nombre, tipo, precio, image_url" });
-            return;
-        }
-        
-        try {
-            const newProduct = await ProductModel.create(req.body);
-
-            res.status(201).json({ 
-                message: "Producto creado exitosamente", 
-                product: newProduct 
-            });
-        } catch (e) {
-            res.status(500).json({ error: (e as Error).message });
-        }
+        res.status(201).json({
+            message: "Producto creado exitosamente",
+            product: newProduct
+        });
 }
 
     static async update (req: Request, res: Response): Promise<void> {
