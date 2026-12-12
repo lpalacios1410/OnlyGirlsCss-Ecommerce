@@ -26,5 +26,17 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api/, '')
       }
     }
+  },
+  // En `vite preview` (usado por los E2E) se replica el proxy de dev hacia el
+  // backend: VITE_API_URL=/api + mismo origen evita depender del CORS del
+  // backend desplegado. PREVIEW_API_TARGET permite apuntar a un backend local.
+  preview: {
+    proxy: {
+      '/api': {
+        target: process.env.PREVIEW_API_TARGET ?? 'https://onlygirlsccs-ecommerce-backend.vercel.app',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, '')
+      }
+    }
   }
 })
