@@ -86,15 +86,26 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ### Environment Variables
 
-The backend requires the following environment variables in `backend/.env`:
+The backend (`backend/.env`) requires:
 
 | Variable | Description |
 |---|---|
 | `SUPABASE_API_URL` | Supabase project URL |
 | `PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous key |
-| `ADMIN_SECRET_KEY` | Secret key for admin dashboard access |
+| `FRONTEND_URL` | Single allowed frontend origin (CORS) |
+| `ALLOWED_ORIGINS` | Optional extra CORS origins, comma-separated (no wildcards) |
 
-The frontend also needs `VITE_ADMIN_SECRET_KEY` for the admin dashboard.
+The frontend (`frontend/.env`) reads:
+
+| Variable | Description |
+|---|---|
+| `VITE_SUPABASE_URL` | Supabase project URL |
+| `VITE_SUPABASE_ANON_KEY` | Supabase anonymous key |
+| `VITE_API_URL` | Optional API base URL (defaults to `/api` in dev, deployed backend in prod) |
+
+> Admin access is granted through Supabase `app_metadata.role = "admin"`.
+> Note: a legacy email-based admin fallback still exists in `backend/middlewares/auth.ts` and
+> `frontend/src/store/authStore.ts` — scheduled for removal (Phase 1A).
 
 ## Project Structure
 
@@ -120,10 +131,20 @@ Deployed on [Vercel](https://vercel.com):
 
 ## Testing
 
+Install everything from the repo root (pnpm workspaces cover `frontend`, `backend` and `tests`):
+
 ```bash
-cd tests
-npm install
-npx playwright test
+pnpm install
+pnpm test          # backend API tests (node:test)
+```
+
+E2E tests serve the production build with `vite preview` and proxy `/api` to the
+deployed backend (override with `PREVIEW_API_TARGET`). They need `VITE_SUPABASE_URL`
+and `VITE_SUPABASE_ANON_KEY` set when building:
+
+```bash
+pnpm -C frontend build
+pnpm -C tests exec playwright test --project=chromium
 ```
 
 Backend API tests:
