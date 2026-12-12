@@ -12,3 +12,9 @@ allowBuilds:
 onlyBuiltDependencies:
   - "@swc/core"
   - "esbuild"
+
+# pnpm 11 revisa/rea-lineariza dependencias antes de cada `run`; en este repo
+# (Windows + workspace grande) ese chequeo intermitentemente revienta y aborta
+# el comando sin ejecutarlo. Se desactiva: la validación real la hace CI con
+# `pnpm install --frozen-lockfile`.
+verify-deps-before-run: false
