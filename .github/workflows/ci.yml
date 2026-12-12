@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, develop-aut]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Variables requeridas en GitHub (Settings → Secrets and variables → Actions →
+# Variables), ambas son valores PUBLICOS del cliente Supabase:
+#   VITE_SUPABASE_URL        → URL del proyecto (https://<ref>.supabase.co)
+#   VITE_SUPABASE_ANON_KEY   → anon key
+jobs:
+  frontend:
+    name: Frontend (lint + build)
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_API_URL: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C frontend lint
+      - run: pnpm -C frontend build
+
+  backend:
+    name: Backend (node:test)
+    runs-on: ubuntu-latest
+    env:
+      # El mismo proyecto Supabase sirve la API; si estas vars no existen, los
+      # tests de red se marcan como skip y el job sigue verde.
+      SUPABASE_API_URL: ${{ vars.VITE_SUPABASE_URL }}
+      PUBLIC_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C backend test
+
+  e2e:
+    name: E2E (Playwright / chromium)
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_API_URL: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C frontend build
+      - run: pnpm -C tests exec playwright install --with-deps chromium
+      - run: pnpm -C tests exec playwright test --project=chromium
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: tests/playwright-report/
+          retention-days: 7
