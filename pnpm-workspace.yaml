@@ -1,9 +1,13 @@
 packages:
   - "frontend"
   - "backend"
+  - "tests"
 
 allowBuilds:
+  '@google/genai': false
   '@swc/core': true
+  bufferutil: false
+  protobufjs: false
 
 onlyBuiltDependencies:
   - "@swc/core"
