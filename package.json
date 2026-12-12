@@ -8,13 +8,12 @@
   },
   "workspaces": [
     "frontend",
-    "backend"
+    "tests"
   ],
   "scripts": {
-    "dev:backend": "pnpm -C backend run watch",
     "dev:frontend": "pnpm -C frontend run dev",
-    "test": "pnpm -r --if-present run test",
-    "test:e2e": "pnpm -C tests exec playwright test --project=chromium"
+    "test": "pnpm run test:e2e",
+    "test:e2e": "pnpm -C frontend build && pnpm -C tests exec playwright test --project=chromium"
   },
   "repository": {
     "type": "git",

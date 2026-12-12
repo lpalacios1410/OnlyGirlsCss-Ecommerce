@@ -16,12 +16,11 @@ concurrency:
 #   VITE_SUPABASE_ANON_KEY   → anon key
 jobs:
   frontend:
-    name: Frontend (lint + build)
+    name: Frontend (lint + typecheck + build)
     runs-on: ubuntu-latest
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-      VITE_API_URL: /api
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -30,35 +29,17 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm -C frontend typecheck
       - run: pnpm -C frontend lint
       - run: pnpm -C frontend build
-
-  backend:
-    name: Backend (node:test)
-    runs-on: ubuntu-latest
-    env:
-      # El mismo proyecto Supabase sirve la API; si estas vars no existen, los
-      # tests de red se marcan como skip y el job sigue verde.
-      SUPABASE_API_URL: ${{ vars.VITE_SUPABASE_URL }}
-      PUBLIC_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -C backend test
 
   e2e:
     name: E2E (Playwright / chromium)
     runs-on: ubuntu-latest
-    needs: [frontend, backend]
+    needs: [frontend]
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-      VITE_API_URL: /api
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

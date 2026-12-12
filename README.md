@@ -1,8 +1,8 @@
 # OnlyGirlsCCS 🛍️
 
-Full-stack ecommerce platform for **OnlyGirlsCCS**, a Caracas-based store specializing in plushies, bags, toys, and thermoses. Built as a bilingual SPA with React 19 + Express 5.
+Full-stack ecommerce platform for **OnlyGirlsCCS**, a Caracas-based store specializing in plushies, bags, toys, and thermoses. Built as a bilingual SPA with React 19 on Supabase.
 
-🔗 [Live Demo](https://onlygirlsccs.vercel.app/) · `React 19` `TypeScript` `Tailwind CSS 4` `Express 5` `Supabase` `Playwright`
+🔗 [Live Demo](https://onlygirlsccs.vercel.app/) · `React 19` `TypeScript` `Tailwind CSS 4` `Supabase` `Playwright`
 
 
 ## Screenshots 📸
@@ -31,7 +31,7 @@ Built as a bilingual single-page application with React, featuring a product cat
 | **Frontend** | [React 19](https://react.dev) + [Vite 7](https://vite.dev) + [TypeScript 6](https://www.typescriptlang.org) |
 | **Styling** | [Tailwind CSS 4](https://tailwindcss.com) |
 | **State** | [Zustand 5](https://zustand.docs.pmnd.rs) |
-| **Backend** | [Express 5](https://expressjs.com) + [Supabase](https://supabase.com) |
+| **Backend / DB / Auth** | [Supabase](https://supabase.com) (PostgREST + RLS + Auth + Storage) |
 | **Validation** | [Zod 4](https://zod.dev) |
 | **E2E Tests** | [Playwright](https://playwright.dev) |
 | **Package Manager** | pnpm (workspaces) |
@@ -43,7 +43,7 @@ Built as a bilingual single-page application with React, featuring a product cat
 - **Smart search** — Detects category keywords and navigates to results
 - **Shopping cart** — Slide-out modal managed with Zustand
 - **Favorites / Wishlist** — Heart toggle on product cards and detail page
-- **Admin dashboard** — Create products with live preview and API key auth
+- **Admin dashboard** — Product CRUD with live preview, protected by Supabase RLS (`app_metadata.role = "admin"`)
 - **Product detail** — Full view with image, description, price, availability badge, size selector
 - **Responsive design** — Mobile-first, adapts to all screen sizes
 - **SEO ready** — Open Graph tags, Twitter Cards, JSON-LD, sitemap.xml, robots.txt
@@ -59,13 +59,7 @@ cd OnlyGirlsCss-Ecommerce
 pnpm install
 ```
 
-### Start the backend
-
-```bash
-pnpm run dev:backend
-```
-
-### Start the frontend (in a new terminal)
+### Start the frontend
 
 ```bash
 pnpm run dev:frontend
@@ -73,27 +67,20 @@ pnpm run dev:frontend
 
 Open [http://localhost:5173](http://localhost:5173) in your browser.
 
-> The frontend dev server proxies `/api` requests to the backend at `http://localhost:1234`.
+> There is no separate backend: the SPA talks straight to Supabase (PostgREST,
+> Auth and Storage) using `frontend/.env`. Security lives in RLS policies
+> (`supabase/migrations/`).
 
 ### Commands
 
 | Command | Action |
 |---|---|
 | `pnpm run dev:frontend` | Start frontend dev server at `localhost:5173` |
-| `pnpm run dev:backend` | Start backend dev server at `localhost:1234` |
 | `pnpm --filter frontend run build` | Build frontend for production to `./dist/` |
 | `pnpm --filter frontend run preview` | Preview frontend production build locally |
+| `pnpm test` | Build + Playwright E2E smoke suite (chromium) |
 
 ### Environment Variables
-
-The backend (`backend/.env`) requires:
-
-| Variable | Description |
-|---|---|
-| `SUPABASE_API_URL` | Supabase project URL |
-| `PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous key |
-| `FRONTEND_URL` | Single allowed frontend origin (CORS) |
-| `ALLOWED_ORIGINS` | Optional extra CORS origins, comma-separated (no wildcards) |
 
 The frontend (`frontend/.env`) reads:
 
@@ -101,7 +88,6 @@ The frontend (`frontend/.env`) reads:
 |---|---|
 | `VITE_SUPABASE_URL` | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase anonymous key |
-| `VITE_API_URL` | Optional API base URL (defaults to `/api` in dev, deployed backend in prod) |
 
 > Admin access is granted through Supabase `app_metadata.role = "admin"`.
 > Note: a legacy email-based admin fallback still exists in `backend/middlewares/auth.ts` and
@@ -111,14 +97,11 @@ The frontend (`frontend/.env`) reads:
 
 ```
 OnlyGirlsCss-Ecommerce/
-├── frontend/          # React SPA (Vite)
+├── frontend/          # React SPA (Vite) — data layer against Supabase
 │   ├── public/        # Static assets
-│   └── src/           # Components, pages, stores, assets
-├── backend/           # Express REST API
-│   ├── config/        # Database & app config
-│   ├── controllers/   # Route controllers
-│   ├── models/        # Data access layer
-│   └── schemas/       # Zod validation schemas
+│   └── src/           # Components, pages, stores, lib/
+├── supabase/          # Schema baseline, migrations (RLS) and tooling SQL
+│   └── migrations/    # Versioned DB changes (applied via `supabase db push`)
 └── tests/             # Playwright E2E tests
 ```
 
@@ -126,33 +109,21 @@ OnlyGirlsCss-Ecommerce/
 
 Deployed on [Vercel](https://vercel.com):
 
-- **Frontend:** `https://onlygirlsccs-ecommerce-frontend.vercel.app`
-- **Backend:** `https://onlygirlsccs-ecommerce-backend.vercel.app`
+- **Frontend (main site):** `https://onlygirlsccs.vercel.app`
+- Data, auth and storage are served by Supabase — no separate API deployment.
 
 ## Testing
 
-Install everything from the repo root (pnpm workspaces cover `frontend`, `backend` and `tests`):
+Install everything from the repo root (pnpm workspaces cover `frontend` and `tests`):
 
 ```bash
 pnpm install
-pnpm test          # backend API tests (node:test)
+pnpm test          # builds the SPA and runs Playwright E2E (chromium)
 ```
 
-E2E tests serve the production build with `vite preview` and proxy `/api` to the
-deployed backend (override with `PREVIEW_API_TARGET`). They need `VITE_SUPABASE_URL`
-and `VITE_SUPABASE_ANON_KEY` set when building:
-
-```bash
-pnpm -C frontend build
-pnpm -C tests exec playwright test --project=chromium
-```
-
-Backend API tests:
-
-```bash
-cd backend
-node --test app.test.js
-```
+E2E specs serve the production build with `vite preview` and exercise the real
+public catalog from Supabase. They read `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` from `frontend/.env` (or the process environment).
 
 ## Author
 
