@@ -8,6 +8,10 @@ export default defineConfig({
   build: {
     target: 'esnext',
     rollupOptions: {
+      // IMPORTANTE: no quitar estos manualChunks. React vive en el chunk
+      // "vendor" compartido con zustand; sin la separación, Rollup genera un
+      // orden de inicialización que rompe React en los lazy-chunks y el bundle
+      // revienta en runtime con "useRef of null".
       output: {
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router'],
