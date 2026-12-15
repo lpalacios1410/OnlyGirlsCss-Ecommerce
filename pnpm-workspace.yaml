@@ -6,11 +6,8 @@ allowBuilds:
   '@google/genai': false
   '@swc/core': true
   bufferutil: false
+  esbuild: true
   protobufjs: false
-
-onlyBuiltDependencies:
-  - "@swc/core"
-  - "esbuild"
 
 # pnpm 11 revisa/rea-lineariza dependencias antes de cada `run`; en este repo
 # (Windows + workspace grande) ese chequeo intermitentemente revienta y aborta
