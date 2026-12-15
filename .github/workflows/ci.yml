@@ -10,6 +10,14 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# pnpm 11.3 ejecuta un pre-chequeo de dependencias antes de cada `run`/`exec`
+# que, contra clones limpios, resuelve los subdirectorios como proyectos
+# independientes y aborta (ERR_PNPM_IGNORED_BUILDS). Solo obedece esta variable
+# de entorno (no el ajuste en yaml/npmrc hasta 11.23+). El ajuste equivalente
+# vive también en pnpm-workspace.yaml para cuando se actualice pnpm.
+env:
+  PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: false
+
 # Variables requeridas en GitHub (Settings → Secrets and variables → Actions →
 # Variables), ambas son valores PUBLICOS del cliente Supabase:
 #   VITE_SUPABASE_URL        → URL del proyecto (https://<ref>.supabase.co)
