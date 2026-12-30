@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { SpinnerLoading } from "./SpinnerLoading";
 import { useAuthStore } from "../../store/authStore";
 import { useShoppingStore } from "../../store/shoppingStore";
-import { DetailFavoriteButton } from "./DetailFavoriteButton";
+import { FavoriteApplyButton } from "./FavoriteApplyButton";
 import { Link } from "./Link";
 import { toMedidaOption } from "../../lib/medidas";
+import { buildCartItem } from "../../lib/cart";
 import { getProductById } from "../../lib/api";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import type { Product, MedidaOption } from "../../types";
@@ -83,18 +84,7 @@ export default function ProductDetail() {
 
   const medidas = (product.medidas ?? []).map(toMedidaOption);
 
-  const cartKey = selectedMedida
-    ? `${product.id}-${selectedMedida.medida}`
-    : `${product.id}`;
-
-  const cartItem = {
-    key: cartKey,
-    productId: product.id,
-    nombre: product.nombre,
-    image: product.image,
-    medida: selectedMedida,
-    precio: selectedMedida ? selectedMedida.precio : product.precio,
-  };
+  const cartItem = buildCartItem(product, selectedMedida);
 
   const isInCart = inCart(cartItem.key);
 
@@ -130,7 +120,7 @@ export default function ProductDetail() {
                 className="w-full h-100 object-cover rounded-lg shadow-lg"
                 src={product.image}
               />
-              {isLoggedIn && <DetailFavoriteButton product={product} />}
+              {isLoggedIn && <FavoriteApplyButton product={product} />}
             </div>
           </div>
 

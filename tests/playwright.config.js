@@ -2,11 +2,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * E2E sobre el build de produccion local (`vite preview`).
+ * E2E sobre el build de producción local (`vite preview`).
  * - El frontend se construye antes con las VITE_* correspondientes.
- * - El backend NO se levanta localmente: el bundle apunta al backend desplegado
- *   (fallback de VITE_API_URL en frontend/src/lib/api.ts), que sirve datos
- *   publicos del catalogo.
+ * - El bundle lee el catálogo público directamente de Supabase.
  * - Para apuntar a otro entorno (p. ej. un preview de Vercel) usar E2E_BASE_URL.
  */
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:4173';

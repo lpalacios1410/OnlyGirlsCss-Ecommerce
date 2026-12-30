@@ -3,8 +3,8 @@ import { test, expect } from '@playwright/test';
 
 /**
  * Smoke test del catálogo público.
- * Corre contra `vite preview` (ver webServer en playwright.config.js) y consume
- * el backend desplegado, por lo que valida también la conectividad de API.
+ * Corre contra `vite preview` (ver webServer en playwright.config.js) y lee el
+ * catálogo público de Supabase, así que valida también esa conectividad.
  */
 test('@smoke home carga y muestra la navegación principal', async ({ page }) => {
   await page.goto('/');

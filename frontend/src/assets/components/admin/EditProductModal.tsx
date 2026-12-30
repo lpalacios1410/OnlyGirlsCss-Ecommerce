@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { updateProduct } from "../../../lib/api";
+import { productTextSchema, updateProduct } from "../../../lib/api";
+import { addMedida } from "../../../lib/medidas";
 import {
   CATEGORIAS,
   tipoUsaMedidas,
   unidadMedida,
 } from "../../../lib/categorias";
 import {
+  ACCEPTED_IMAGE_TYPES,
   safeDeleteProductImage,
   uploadProductImage,
+  validateImage,
 } from "../../../lib/storage";
 import type { MedidaOption, Product } from "../../../types";
-
-// Misma regla que el schema del backend (backend/schemas/products.ts)
-const NOMBRE_REGEX = /^[A-Za-zÁÉÍÓÚáéíóúÜüÑñ0-9\s\-_.'"]+$/;
 
 interface EditProductModalProps {
   product: Product;
@@ -89,19 +89,19 @@ export function EditProductModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setSelectedFile(file);
-    setPreviewUrl(file ? URL.createObjectURL(file) : "");
+    const invalid = file ? validateImage(file) : null;
+    setError(invalid ?? "");
+    if (invalid) e.target.value = "";
+    const accepted = invalid ? null : file;
+    setSelectedFile(accepted);
+    setPreviewUrl(accepted ? URL.createObjectURL(accepted) : "");
   };
 
   const agregarMedida = () => {
-    const m = medidaInput.trim().toUpperCase();
-    const p = Number(medidaPrecioInput);
-    if (m && p > 0 && !formData.medidas.find((e) => e.medida === m)) {
-      setFormData({
-        ...formData,
-        medidas: [...formData.medidas, { medida: m, precio: p }],
-      });
-    }
+    setFormData((prev) => ({
+      ...prev,
+      medidas: addMedida(prev.medidas, medidaInput, medidaPrecioInput),
+    }));
     setMedidaInput("");
     setMedidaPrecioInput("");
   };
@@ -117,23 +117,16 @@ export function EditProductModal({
     e.preventDefault();
     setError("");
 
-    const nombre = formData.nombre.trim();
-
-    // Validaciones espejo del schema Zod del backend
-    if (!nombre) {
-      setError("El nombre es requerido.");
+    // Mismas reglas que aplica la capa de datos
+    const text = productTextSchema.safeParse({
+      nombre: formData.nombre,
+      descripcion: formData.descripcion,
+    });
+    if (!text.success) {
+      setError(text.error.issues[0].message);
       return;
     }
-    if (nombre.length > 100) {
-      setError("El nombre no puede exceder 100 caracteres.");
-      return;
-    }
-    if (!NOMBRE_REGEX.test(nombre)) {
-      setError(
-        "El nombre contiene caracteres no permitidos (solo letras, números, espacios y - _ . ' \").",
-      );
-      return;
-    }
+    const { nombre } = text.data;
 
     if (tipoUsaMedidas(formData.tipo)) {
       if (formData.medidas.length === 0) {
@@ -146,11 +139,6 @@ export function EditProductModal({
         setError("Debes ingresar un precio válido.");
         return;
       }
-    }
-
-    if (formData.descripcion.length > 500) {
-      setError("La descripción no puede exceder 500 caracteres.");
-      return;
     }
 
     setLoading(true);
@@ -243,7 +231,7 @@ export function EditProductModal({
               </label>
               <input
                 type="file"
-                accept="image/*"
+                accept={ACCEPTED_IMAGE_TYPES}
                 onChange={handleFileChange}
                 disabled={loading}
                 className="w-full border border-pinklight/40 p-2 rounded-lg text-sm file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:bg-pinklight/60 file:text-dark file:font-medium hover:file:bg-pinklight transition-all cursor-pointer"

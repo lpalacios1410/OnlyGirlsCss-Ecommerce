@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getProducts } from "../../../lib/api";
 import type { MedidaOption, Product } from "../../../types";
+import { priceRange } from "../../../lib/medidas";
 import { SearchInput } from "../SearchInput";
 import { SpinnerLoading } from "../SpinnerLoading";
 import { EmptyResults } from "../EmptyResults";
@@ -46,7 +47,7 @@ export function ProductManager() {
     return () => clearTimeout(t);
   }, [searchTerm]);
 
-  // La búsqueda se resuelve en el backend (parámetro `q`), no en el cliente.
+  // La búsqueda la resuelve Supabase (parámetro `q`), no el cliente.
   useEffect(() => {
     const controller = new AbortController();
 
@@ -238,10 +239,7 @@ function AdminProductCard({ product, onEdit, onDelete }: AdminProductCardProps) 
   const medidas = (product.medidas ?? []).filter(
     (m: MedidaOption) => m.precio > 0,
   );
-  const precios =
-    medidas.length > 0 ? medidas.map((m) => m.precio) : [product.precio];
-  const minPrecio = Math.min(...precios);
-  const maxPrecio = Math.max(...precios);
+  const { min: minPrecio, max: maxPrecio } = priceRange(product);
 
   return (
     <article

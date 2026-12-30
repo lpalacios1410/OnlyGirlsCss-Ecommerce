@@ -4,8 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test:pw": "npx playwright test",
-    "test:ia": "node --env-file=.env tests/example.spec.js"
+    "test:pw": "npx playwright test"
   },
   "keywords": [],
   "author": "",
@@ -14,9 +13,5 @@
   "devDependencies": {
     "@playwright/test": "^1.58.2",
     "@types/node": "^25.5.0"
-  },
-  "dependencies": {
-    "@browserbasehq/stagehand": "^3.2.0",
-    "dotenv": "^17.3.1"
   }
 }

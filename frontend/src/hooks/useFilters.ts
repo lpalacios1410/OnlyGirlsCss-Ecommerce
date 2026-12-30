@@ -1,14 +1,13 @@
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { useSearchParams } from "react-router";
 import { getProducts } from "../lib/api";
 import type { Product } from "../types";
 
-export const RESULT_PER_PAGE = 6;
+const RESULT_PER_PAGE = 6;
 export const VALID_TIPOS = ["todos", "peluche", "bolso", "juguete", "termo"] as const;
 export type Category = (typeof VALID_TIPOS)[number];
 
@@ -18,7 +17,7 @@ export function useFilters() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const categorySelected: Category = useMemo(() => {
     const tipo = searchParams.get("tipo") ?? "todos";
@@ -46,11 +45,9 @@ export function useFilters() {
   }, [searchParams]);
 
   useEffect(() => {
-    async function fetchProducts() {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
+    const controller = new AbortController();
 
+    async function fetchProducts() {
       try {
         setLoading(true);
         setError(null);
@@ -70,22 +67,20 @@ export function useFilters() {
         setProducts(response.data);
         setTotal(response.total);
       } catch (err) {
-        if ((err as Error).name !== "AbortError") {
+        if (!controller.signal.aborted) {
           setError((err as Error).message);
           setProducts([]);
           setTotal(0);
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     fetchProducts();
 
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, [categorySelected, currentPage, searchQuery, disponible, orden]);
+    return () => controller.abort();
+  }, [categorySelected, currentPage, searchQuery, disponible, orden, reloadKey]);
 
   const updateParam = (
     key: string,
@@ -152,5 +147,6 @@ export function useFilters() {
     handleOrdenChange,
     handlePageChange,
     clearFilters,
+    retry: () => setReloadKey((key) => key + 1),
   };
 }

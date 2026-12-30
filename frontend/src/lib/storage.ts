@@ -1,6 +1,24 @@
 import { supabase } from "./supabase";
+import { logError } from "./logger";
 
-export const PRODUCT_IMAGES_BUCKET = "images-onlygirlsccs";
+const PRODUCT_IMAGES_BUCKET = "images-onlygirlsccs";
+
+// Deben coincidir con los límites del bucket (migración 20261230000100).
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+export const ACCEPTED_IMAGE_TYPES = Object.keys(IMAGE_EXTENSIONS).join(",");
+
+/** Devuelve el motivo del rechazo, o null si la imagen es válida. */
+export function validateImage(file: File): string | null {
+  if (!IMAGE_EXTENSIONS[file.type]) return "La imagen debe ser JPG, PNG, WEBP o GIF.";
+  if (file.size > MAX_IMAGE_BYTES) return "La imagen no puede superar los 5 MB.";
+  return null;
+}
 
 /**
  * Sube una imagen al bucket de productos y devuelve su URL pública.
@@ -8,15 +26,19 @@ export const PRODUCT_IMAGES_BUCKET = "images-onlygirlsccs";
  * RLS de storage.
  */
 export async function uploadProductImage(file: File): Promise<string> {
-  const fileExt = file.name.split(".").pop();
-  const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+  const invalid = validateImage(file);
+  if (invalid) throw new Error(invalid);
+
+  // La extensión sale del tipo validado, no del nombre del archivo.
+  const fileName = `${crypto.randomUUID()}.${IMAGE_EXTENSIONS[file.type]}`;
 
   const { error: uploadError } = await supabase.storage
     .from(PRODUCT_IMAGES_BUCKET)
-    .upload(fileName, file);
+    .upload(fileName, file, { contentType: file.type });
 
   if (uploadError) {
-    throw new Error("Error al subir la imagen: " + uploadError.message);
+    logError("Error al subir la imagen", uploadError);
+    throw new Error("No se pudo subir la imagen", { cause: uploadError });
   }
 
   const { data } = supabase.storage
@@ -65,16 +87,13 @@ export async function safeDeleteProductImage(
       .remove([path]);
 
     if (error) {
-      console.warn(
-        "No se pudo eliminar la imagen del bucket:",
-        error.message,
-      );
+      logError("No se pudo eliminar la imagen del bucket", error);
       return false;
     }
 
     return true;
   } catch (e) {
-    console.warn("No se pudo eliminar la imagen del bucket:", e);
+    logError("No se pudo eliminar la imagen del bucket", e);
     return false;
   }
 }

@@ -1,5 +1,5 @@
 import { useAuthStore } from "../../store/authStore";
-import { toMedidaOption } from "../../lib/medidas";
+import { priceRange, toMedidaOption } from "../../lib/medidas";
 import { AddShoppingCar } from "./AddShoppingCar";
 import { FavoriteApplyButton } from "./FavoriteApplyButton";
 import { QuickAddToCartButton } from "./QuickAddToCartButton";
@@ -15,17 +15,8 @@ export function ProductCard({ product }: ProductCardProps) {
   const isLoggedIn = !!user;
 
   const medidas = product.medidas?.map(toMedidaOption) ?? [];
-  const medidasConPrecio = medidas.filter((m) => m.precio > 0);
-  const minPrecio =
-    medidasConPrecio.length > 0
-      ? Math.min(...medidasConPrecio.map((m) => m.precio))
-      : product.precio;
-  const maxPrecio =
-    medidasConPrecio.length > 0
-      ? Math.max(...medidasConPrecio.map((m) => m.precio))
-      : product.precio;
-  const mostrarRango =
-    medidasConPrecio.length > 0 && minPrecio !== maxPrecio;
+  const { min: minPrecio, max: maxPrecio } = priceRange(product);
+  const mostrarRango = minPrecio !== maxPrecio;
 
   return (
     <article

@@ -82,7 +82,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ### Environment Variables
 
-The frontend (`frontend/.env`) reads:
+Copy `frontend/.env.example` to `frontend/.env` and fill it in. The frontend reads:
 
 | Variable | Description |
 |---|---|
@@ -90,8 +90,7 @@ The frontend (`frontend/.env`) reads:
 | `VITE_SUPABASE_ANON_KEY` | Supabase anonymous key |
 
 > Admin access is granted through Supabase `app_metadata.role = "admin"`.
-> Note: a legacy email-based admin fallback still exists in `backend/middlewares/auth.ts` and
-> `frontend/src/store/authStore.ts` — scheduled for removal (Phase 1A).
+> The UI reads that role and Supabase RLS (`public.is_admin()`) enforces it.
 
 ## Project Structure
 

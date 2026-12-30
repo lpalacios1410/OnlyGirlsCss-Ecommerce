@@ -1,25 +1,25 @@
-import type { CartItem, Product } from "../types";
+import type { CartItem, MedidaOption, Product } from "../types";
 import { toMedidaOption } from "./medidas";
 
-/**
- * Construye el ítem de carrito por defecto para acciones rápidas
- * ("agregar al carrito" desde la tarjeta). Si el producto tiene medidas,
- * se usa la primera (igual que el botón del overlay de escritorio).
- */
-export function buildDefaultCartItem(
+/** Ítem de carrito para un producto y la medida elegida (si tiene). */
+export function buildCartItem(
   product: Product,
+  medida: MedidaOption | null,
 ): Omit<CartItem, "quantity"> {
-  const medidas = product.medidas?.map(toMedidaOption) ?? [];
-  const primeraMedida = medidas.length > 0 ? medidas[0] : null;
-
   return {
-    key: primeraMedida
-      ? `${product.id}-${primeraMedida.medida}`
-      : `${product.id}`,
+    key: medida ? `${product.id}-${medida.medida}` : `${product.id}`,
     productId: product.id,
     nombre: product.nombre,
     image: product.image,
-    medida: primeraMedida,
-    precio: primeraMedida ? primeraMedida.precio : product.precio,
+    medida,
+    precio: medida ? medida.precio : product.precio,
   };
+}
+
+/** Para las acciones rápidas de la tarjeta: usa la primera medida. */
+export function buildDefaultCartItem(
+  product: Product,
+): Omit<CartItem, "quantity"> {
+  const first = product.medidas?.[0];
+  return buildCartItem(product, first ? toMedidaOption(first) : null);
 }
