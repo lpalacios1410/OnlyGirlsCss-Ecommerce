@@ -6,6 +6,7 @@ import { Footer } from "./assets/components/Footer";
 import { ProtectedRoute } from "./assets/components/ProtectedRoute";
 import { SpinnerLoading } from "./assets/components/SpinnerLoading";
 import { supabase } from "./lib/supabase";
+import { logError } from "./lib/logger";
 import { useAuthStore } from "./store/authStore";
 import { useUserDataSync } from "./hooks/useUserDataSync";
 
@@ -23,9 +24,13 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
   const setSession = useAuthStore((state) => state.setSession);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => setSession(session))
+      .catch((error) => {
+        logError("No se pudo recuperar la sesión", error);
+        setSession(null);
+      });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {

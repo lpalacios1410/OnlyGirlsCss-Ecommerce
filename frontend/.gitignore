@@ -1,3 +1,10 @@
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+node_modules
+dist
+.vercel
 .agents
 *.tsbuildinfo

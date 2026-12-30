@@ -5,6 +5,7 @@ import { ProductListing } from "../assets/components/ProductListing";
 import { SpinnerLoading } from "../assets/components/SpinnerLoading";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { getProducts } from "../lib/api";
+import { logError } from "../lib/logger";
 import type { Product } from "../types";
 
 export default function FavoritesPage() {
@@ -27,9 +28,6 @@ export default function FavoritesPage() {
 
       setLoading(true);
       try {
-        // Se pide al backend en lugar de consultar Supabase directamente:
-        // asi respeta las politicas RLS del rol authenticated y usa el
-        // mismo mapeo de productos que el resto de la tienda.
         const { data } = await getProducts(
           { ids: favorites, limit: favorites.length, offset: 0 },
           controller.signal,
@@ -37,7 +35,7 @@ export default function FavoritesPage() {
         setProducts(data);
       } catch (error) {
         if (!controller.signal.aborted) {
-          console.error("Error loading favorites:", error);
+          logError("Error al cargar favoritos", error);
           setProducts([]);
         }
       } finally {
@@ -71,8 +69,7 @@ export default function FavoritesPage() {
         ) : products.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 text-center border border-pinklight/30 shadow-sm">
             <p className="text-muted text-lg">
-              No se pudieron cargar tus favoritos. Revisa que el servidor
-              este en marcha o recarga la pagina.
+              No se pudieron cargar tus favoritos. Recarga la página.
             </p>
           </div>
         ) : (

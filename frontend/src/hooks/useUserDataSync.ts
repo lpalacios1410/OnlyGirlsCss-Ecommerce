@@ -8,52 +8,60 @@ import {
   loadFavoriteIds,
   saveFavoriteIds,
 } from "../lib/userData";
+import { logError } from "../lib/logger";
 import type { CartItem } from "../types";
 
+/**
+ * Solo para cambios hechos mientras se cargaba la cuenta. Toma el máximo (no
+ * la suma) para que repetir la fusión nunca infle las cantidades.
+ */
 function mergeCarts(local: CartItem[], remote: CartItem[]): CartItem[] {
-  const map = new Map<string, CartItem>();
-
-  for (const item of remote) {
-    map.set(item.key, { ...item });
-  }
+  const map = new Map(remote.map((item) => [item.key, item]));
 
   for (const item of local) {
     const existing = map.get(item.key);
-    if (existing) {
-      existing.quantity += item.quantity;
-    } else {
-      map.set(item.key, { ...item });
-    }
+    if (!existing || item.quantity > existing.quantity) map.set(item.key, item);
   }
 
   return Array.from(map.values());
 }
 
-function mergeFavorites(local: number[], remote: number[]): number[] {
-  return Array.from(new Set([...remote, ...local]));
-}
-
+/**
+ * La base de datos es la fuente de verdad; localStorage es solo una caché de
+ * la sesión actual. Agregar al carrito o a favoritos exige haber iniciado
+ * sesión, así que no hay datos de invitado que fusionar.
+ */
 export function useUserDataSync() {
-  const { user, isInitialized } = useAuthStore();
+  const userId = useAuthStore((state) => state.user?.id);
+  const isInitialized = useAuthStore((state) => state.isInitialized);
   const { shoppingCart, resetCart } = useShoppingStore();
   const { favorites, resetFavorites } = useFavoritesStore();
-  const lastUserId = useRef<string | null>(null);
+  const syncedUserId = useRef<string | null>(null);
+  const syncingUserId = useRef<string | null>(null);
 
-  // Load / merge on login
+  // Cargar al iniciar sesión; limpiar al cerrarla
   useEffect(() => {
     if (!isInitialized) return;
-    const userId = user?.id;
 
     if (!userId) {
-      lastUserId.current = null;
+      syncedUserId.current = null;
+      // Que la siguiente persona en este navegador no vea datos ajenos.
+      if (useShoppingStore.getState().shoppingCart.length > 0) resetCart([]);
+      if (useFavoritesStore.getState().favorites.length > 0) resetFavorites([]);
       return;
     }
 
-    if (userId === lastUserId.current) return;
+    if (userId === syncedUserId.current || userId === syncingUserId.current) {
+      return;
+    }
 
     async function sync(id: string) {
+      syncingUserId.current = id;
       useShoppingStore.setState({ isLoading: true });
       useFavoritesStore.setState({ isLoading: true });
+
+      const cartBefore = useShoppingStore.getState().shoppingCart;
+      const favoritesBefore = useFavoritesStore.getState().favorites;
 
       try {
         const [remoteCart, remoteFavorites] = await Promise.all([
@@ -61,50 +69,61 @@ export function useUserDataSync() {
           loadFavoriteIds(id),
         ]);
 
-        resetCart(mergeCarts(shoppingCart, remoteCart));
-        resetFavorites(mergeFavorites(favorites, remoteFavorites));
+        // La sesión pudo cerrarse o cambiar mientras se cargaba.
+        if (useAuthStore.getState().user?.id !== id) return;
 
-        lastUserId.current = id;
+        const cartNow = useShoppingStore.getState().shoppingCart;
+        const favoritesNow = useFavoritesStore.getState().favorites;
+
+        syncedUserId.current = id;
+        resetCart(
+          cartNow === cartBefore ? remoteCart : mergeCarts(cartNow, remoteCart),
+        );
+        resetFavorites(
+          favoritesNow === favoritesBefore
+            ? remoteFavorites
+            : Array.from(new Set([...remoteFavorites, ...favoritesNow])),
+        );
       } catch (error) {
-        console.error("Error syncing user data:", error);
+        logError("Error al sincronizar los datos del usuario", error);
       } finally {
+        if (syncingUserId.current === id) syncingUserId.current = null;
         useShoppingStore.setState({ isLoading: false });
         useFavoritesStore.setState({ isLoading: false });
       }
     }
 
     sync(userId);
-  }, [isInitialized, user?.id, resetCart, resetFavorites, shoppingCart, favorites]);
+    // shoppingCart y favorites en las dependencias: reintentan una carga fallida.
+  }, [isInitialized, userId, resetCart, resetFavorites, shoppingCart, favorites]);
 
-  // Save cart changes
+  // Guardar cambios del carrito
   useEffect(() => {
-    const userId = user?.id;
-    if (!userId || lastUserId.current !== userId) return;
+    if (!userId || syncedUserId.current !== userId) return;
 
     const timeout = setTimeout(async () => {
       try {
         await saveCartItems(userId, shoppingCart);
       } catch (error) {
-        console.error("Error saving cart:", error);
+        logError("Error al guardar el carrito", error);
       }
     }, 600);
 
     return () => clearTimeout(timeout);
-  }, [shoppingCart, user?.id]);
+  }, [shoppingCart, userId]);
 
-  // Save favorites changes
+  // Guardar cambios de favoritos
   useEffect(() => {
-    const userId = user?.id;
-    if (!userId || lastUserId.current !== userId) return;
+    if (!userId || syncedUserId.current !== userId) return;
 
     const timeout = setTimeout(async () => {
       try {
         await saveFavoriteIds(userId, favorites);
       } catch (error) {
-        console.error("Error saving favorites:", error);
+        logError("Error al guardar los favoritos", error);
       }
     }, 600);
 
     return () => clearTimeout(timeout);
-  }, [favorites, user?.id]);
+  }, [favorites, userId]);
 }

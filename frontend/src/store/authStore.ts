@@ -1,9 +1,23 @@
 import { create } from "zustand";
 import { supabase } from "../lib/supabase";
+import { logError } from "../lib/logger";
 import type { Session, User } from "@supabase/supabase-js";
 
 const ADMIN_ROLE = "admin";
-const ADMIN_EMAIL = "luisarmando20092009@gmail.com";
+
+const AUTH_MESSAGES: Record<string, string> = {
+  invalid_credentials: "Correo o contraseña incorrectos",
+  email_not_confirmed: "Confirma tu correo antes de iniciar sesión",
+  user_already_exists: "Ya existe una cuenta con ese correo",
+  weak_password: "La contraseña es demasiado débil",
+  over_request_rate_limit: "Demasiados intentos. Espera unos minutos",
+  over_email_send_rate_limit: "Demasiados correos enviados. Espera unos minutos",
+};
+
+function authMessage(error: { code?: string }): string {
+  logError("Error de autenticación", error);
+  return AUTH_MESSAGES[error.code ?? ""] ?? "No se pudo completar la operación. Inténtalo de nuevo";
+}
 
 interface AuthState {
   user: User | null;
@@ -20,15 +34,10 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
+// Solo app_metadata (lo controla el servidor; user_metadata es editable por el
+// usuario). Es para la interfaz: la autorización real la aplica RLS is_admin().
 function checkAdminRole(user: User | null): boolean {
-  if (!user) return false;
-  // Solo app_metadata (controlado por el servidor). user_metadata es editable
-  // por el propio usuario, así que no sirve como control de acceso.
-  // Debe coincidir con requireAdmin del backend y con las políticas RLS de
-  // storage para el bucket de imágenes de productos.
-  const hasAdminRole = user.app_metadata?.role === ADMIN_ROLE;
-  const isAdminEmail = user.email?.toLowerCase() === ADMIN_EMAIL;
-  return hasAdminRole || isAdminEmail;
+  return user?.app_metadata?.role === ADMIN_ROLE;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -57,7 +66,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: false });
 
     if (error) {
-      return { error: error.message };
+      return { error: authMessage(error) };
     }
 
     get().setSession(data.session);
@@ -70,7 +79,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: false });
 
     if (error) {
-      return { error: error.message };
+      return { error: authMessage(error) };
     }
 
     get().setSession(data.session);
@@ -83,7 +92,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      // Sin conexión con el servidor: cerrar al menos la sesión de este navegador
+      logError("Error al cerrar sesión", error);
+      await supabase.auth.signOut({ scope: "local" });
+    }
     set({ user: null, session: null, isAdmin: false });
   },
 }));

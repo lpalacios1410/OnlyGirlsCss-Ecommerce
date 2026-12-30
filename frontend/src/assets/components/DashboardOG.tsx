@@ -1,6 +1,12 @@
-import { useState } from "react";
-import { supabase } from "../../lib/supabase";
+import { useEffect, useState } from "react";
 import { createProduct } from "../../lib/api";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  safeDeleteProductImage,
+  uploadProductImage,
+  validateImage,
+} from "../../lib/storage";
+import { addMedida } from "../../lib/medidas";
 import {
   CATEGORIAS,
   tipoUsaMedidas,
@@ -39,6 +45,13 @@ export default function DashboardOg() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
 
+  // Liberar el object URL de la previsualización al cambiar o desmontar
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const handleChange = (
     e: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -67,6 +80,14 @@ export default function DashboardOg() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
+    const invalid = file ? validateImage(file) : null;
+    if (invalid) {
+      alert(invalid);
+      e.target.value = "";
+      setSelectedFile(null);
+      setPreviewUrl("");
+      return;
+    }
     setSelectedFile(file);
     if (file) {
       setPreviewUrl(URL.createObjectURL(file));
@@ -76,14 +97,10 @@ export default function DashboardOg() {
   };
 
   const agregarMedida = () => {
-    const m = medidaInput.trim().toUpperCase();
-    const p = Number(medidaPrecioInput);
-    if (m && p > 0 && !formData.medidas.find((e) => e.medida === m)) {
-      setFormData({
-        ...formData,
-        medidas: [...formData.medidas, { medida: m, precio: p }],
-      });
-    }
+    setFormData((prev) => ({
+      ...prev,
+      medidas: addMedida(prev.medidas, medidaInput, medidaPrecioInput),
+    }));
     setMedidaInput("");
     setMedidaPrecioInput("");
   };
@@ -123,24 +140,9 @@ export default function DashboardOg() {
 
     setLoading(true);
 
+    let imageUrl: string | null = null;
     try {
-      const fileExt = selectedFile.name.split(".").pop();
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("images-onlygirlsccs")
-        .upload(fileName, selectedFile);
-
-      if (uploadError) {
-        alert("Error al subir la imagen: " + uploadError.message);
-        return;
-      }
-
-      const { data: publicUrlData } = supabase.storage
-        .from("images-onlygirlsccs")
-        .getPublicUrl(fileName);
-
-      const imageUrl = publicUrlData.publicUrl;
+      imageUrl = await uploadProductImage(selectedFile);
 
       const precio = tipoUsaMedidas(formData.tipo)
         ? Math.min(...formData.medidas.map((m) => m.precio))
@@ -153,6 +155,7 @@ export default function DashboardOg() {
       };
 
       await createProduct(payload);
+      imageUrl = null; // ya pertenece al producto
       alert("Producto creado con éxito en OnlyGirlsCcs!");
       (e.target as HTMLFormElement).reset();
       setFormData({
@@ -167,9 +170,11 @@ export default function DashboardOg() {
       setSelectedFile(null);
       setPreviewUrl("");
     } catch (error) {
+      // Si el producto no se creó, no dejar la imagen huérfana en el bucket
+      await safeDeleteProductImage(imageUrl);
       const message =
         error instanceof Error ? error.message : "Error del servidor";
-      alert("Error del servidor:\n" + message);
+      alert(message);
     } finally {
       setLoading(false);
     }
@@ -341,7 +346,7 @@ export default function DashboardOg() {
                   <div className="flex flex-wrap gap-2 mt-2">
                     {formData.medidas.map((m: MedidaEntry, i: number) => (
                       <span
-                        key={i}
+                        key={m.medida}
                         className="inline-flex items-center gap-1 px-3 py-1 bg-pink-100 text-pink-800 rounded-full text-sm"
                       >
                         {m.medida} - ${m.precio}
@@ -366,7 +371,7 @@ export default function DashboardOg() {
               <input
                 required
                 type="file"
-                accept="image/*"
+                accept={ACCEPTED_IMAGE_TYPES}
                 onChange={handleFileChange}
                 className="w-full border-gray-200 border p-2 rounded-lg focus:ring-2 focus:ring-pink-300 outline-none text-sm file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:bg-pink-100 file:text-pink-700 file:font-medium hover:file:bg-pink-200 transition-all cursor-pointer"
               />

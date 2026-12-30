@@ -16,5 +16,5 @@ pnpm install # o npm install
 
 ## Notas
 
-- El archivo `vite.config.js` y las configuraciones de ESLint están adaptadas para esta estructura.
+- El archivo `vite.config.ts` y las configuraciones de ESLint están adaptadas para esta estructura.
 - Los assets y recursos públicos están en `public/`.

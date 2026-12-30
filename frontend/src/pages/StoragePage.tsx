@@ -22,6 +22,8 @@ export default function StoragePage() {
     orden,
     handleOrdenChange,
     clearFilters,
+    error,
+    retry,
   } = useFilters();
 
   useDocumentTitle(
@@ -68,6 +70,17 @@ export default function StoragePage() {
 
           {loading ? (
             <SpinnerLoading />
+          ) : error ? (
+            <div role="alert" className="text-center py-12">
+              <p className="font-semibold text-dark">{error}</p>
+              <button
+                type="button"
+                onClick={retry}
+                className="mt-4 px-5 py-2.5 rounded-lg bg-primary text-white font-semibold cursor-pointer"
+              >
+                Reintentar
+              </button>
+            </div>
           ) : products.length === 0 ? (
             <EmptyResults query={searchQuery} onClear={clearFilters} />
           ) : (

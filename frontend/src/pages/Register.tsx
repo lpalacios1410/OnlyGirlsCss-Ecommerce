@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuthStore } from "../store/authStore";
 import { Link } from "../assets/components/Link";
@@ -8,6 +8,13 @@ export default function RegisterPage() {
   const { signUp, isLoading } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Redirigir tras el registro; se cancela si se sale antes de la página
+  useEffect(() => {
+    if (!message) return;
+    const timeout = setTimeout(() => navigate("/login"), 2000);
+    return () => clearTimeout(timeout);
+  }, [message, navigate]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -40,7 +47,6 @@ export default function RegisterPage() {
     }
 
     setMessage(result.message ?? "Registro exitoso");
-    setTimeout(() => navigate("/login"), 2000);
   };
 
   return (

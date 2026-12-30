@@ -1,17 +1,11 @@
 import { supabase } from "./supabase";
+import { logError } from "./logger";
 import { z } from "zod";
 import type { MedidaOption, Product } from "../types";
 
 /**
  * Capa de datos de productos contra Supabase (PostgREST) directamente.
- *
- * Historia: antes cada lectura/paso de escritura pasaba por el backend
- * Express, que a su vez usaba la anon key — con las policies RLS endurecidas
- * (20261212000100) el intermediario dejó de aportar seguridad (los writes de
- * anon están bloqueados en la BD y los de admin los autoriza is_admin()).
- * Las escrituras viajan ahora con el JWT de la sesión, que es lo que RLS
- * evalúa. Los contratos de funciones se mantienen idénticos a la API HTTP
- * anterior para no tocar los componentes consumidores.
+ * Las escrituras viajan con el JWT de la sesión; RLS (is_admin()) las autoriza.
  */
 
 const DEFAULT_LIMIT = 10;
@@ -34,32 +28,44 @@ export interface ProductsResponse {
   offset: number;
 }
 
-// ── Validación (portada de backend/schemas/products.ts) ─────────────────────
+// ── Validación ──────────────────────────────────────────────────────────────
 
 const medidaOptionSchema = z.object({
   medida: z.string().min(1, { message: "La medida es requerida" }),
   precio: z.number().positive({ message: "El precio de la medida debe ser positivo" }),
 });
 
-const productSchema = z.object({
+const productFields = z.object({
   nombre: z
     .string()
     .trim()
     .min(1, { message: "El nombre es requerido" })
     .max(100, { message: "El nombre no puede exceder 100 caracteres" })
-    .regex(/^[A-Za-zÁÉÍÓÚáéíóúÑñ0-9\s\-_.'"]+$/, {
-      message: "El nombre contiene caracteres no permitidos",
+    .regex(/^[A-Za-zÁÉÍÓÚáéíóúÜüÑñ0-9\s\-_.'"]+$/, {
+      message: "El nombre contiene caracteres no permitidos (solo letras, números, espacios y - _ . ' \")",
     }),
   tipo: z
     .string()
     .min(1, { message: "El tipo es requerido" })
     .max(100, { message: "El tipo no puede exceder 100 caracteres" }),
-  precio: z.number().positive({ message: "El precio debe ser un numero positivo o mayor a 0" }),
-  descripcion: z.string().max(500, { message: "La descripcion no puede exceder 500 caracteres" }).default(""),
-  disponible: z.boolean().default(true),
-  medidas: z.array(medidaOptionSchema).default([]),
+  precio: z.number().positive({ message: "El precio debe ser un número mayor a 0" }),
+  descripcion: z.string().max(500, { message: "La descripción no puede exceder 500 caracteres" }),
+  disponible: z.boolean(),
+  medidas: z.array(medidaOptionSchema),
   image_url: z.string().url({ message: "La imagen debe ser una URL válida" }),
 });
+
+/** Reglas compartidas con los formularios del panel admin. */
+export const productTextSchema = productFields.pick({ nombre: true, descripcion: true });
+
+// Los valores por defecto solo aplican al crear: en una actualización parcial
+// borrarían la descripción y las medidas existentes.
+const createSchema = productFields.extend({
+  descripcion: productFields.shape.descripcion.default(""),
+  disponible: productFields.shape.disponible.default(true),
+  medidas: productFields.shape.medidas.default([]),
+});
+const updateSchema = productFields.partial();
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -98,15 +104,22 @@ function mapRow(row: ProductRow): Product {
 }
 
 /**
- * Escapa los separadores de sintaxis de filtros de PostgREST dentro de .or()
- * (, ( )  pueden inyectar condiciones adicionales al armarse el string).
+ * Convierte el texto de búsqueda en un valor seguro para .or(): escapa los
+ * comodines de LIKE y entrecomilla el valor para que , ( ) " no alteren el
+ * filtro. PostgREST trata * como comodín y no permite escaparlo: se quita.
  */
-function escapeFilterValue(value: string): string {
-  return value.replace(/[(),]/g, " ");
+function toSearchPattern(value: string): string {
+  const like = value.replace(/\*/g, " ").replace(/[\\%_]/g, "\\$&");
+  return `"${`%${like}%`.replace(/[\\"]/g, "\\$&")}"`;
 }
 
-function throwIfError(error: { message: string } | null, fallback: string): void {
-  if (error) throw new Error(`${fallback}: ${error.message}`);
+/** Lanza un mensaje apto para el usuario y conserva el detalle como `cause`. */
+function fail(message: string, cause: { code?: string }): never {
+  logError(message, cause);
+  throw new Error(
+    cause.code === "42501" ? `${message}: no tienes permisos para esta acción` : message,
+    { cause },
+  );
 }
 
 // ── API pública (mismos contratos que la versión HTTP) ──────────────────────
@@ -133,7 +146,7 @@ export async function getProducts(
   if (query.tipo) builder = builder.ilike("tipo", `%${query.tipo}%`);
   if (query.disponible !== undefined) builder = builder.eq("disponible", query.disponible);
   if (query.q) {
-    const term = `%${escapeFilterValue(query.q)}%`;
+    const term = toSearchPattern(query.q);
     builder = builder.or(
       `nombre.ilike.${term},descripcion.ilike.${term},tipo.ilike.${term}`,
     );
@@ -146,7 +159,8 @@ export async function getProducts(
   if (signal) builder = builder.abortSignal(signal);
 
   const { data, count, error } = await builder.range(offset, offset + limit - 1);
-  throwIfError(error, "Error al cargar productos");
+  if (error && signal?.aborted) throw new DOMException("Cancelado", "AbortError");
+  if (error) fail("Error al cargar productos", error);
 
   return {
     data: (data ?? []).map((row) => mapRow(row as ProductRow)),
@@ -157,20 +171,23 @@ export async function getProducts(
 }
 
 export async function getProductById(id: string | number): Promise<{ data: Product }> {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId)) throw new Error("Producto no encontrado");
+
   const { data, error } = await supabase
     .from("products")
     .select("*")
-    .eq("id", Number(id))
+    .eq("id", numericId)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) fail("Error al cargar el producto", error);
   if (!data) throw new Error(`Producto con id ${id} no encontrado!`);
 
   return { data: mapRow(data as ProductRow) };
 }
 
 export async function createProduct(payload: object): Promise<Product> {
-  const parsed = productSchema.safeParse(payload);
+  const parsed = createSchema.safeParse(payload);
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Datos del producto inválidos");
   }
@@ -189,7 +206,7 @@ export async function createProduct(payload: object): Promise<Product> {
     .select()
     .single();
 
-  throwIfError(error, "Error al crear el producto");
+  if (error) fail("Error al crear el producto", error);
   return mapRow(data as ProductRow);
 }
 
@@ -197,25 +214,19 @@ export async function updateProduct(
   id: string | number,
   payload: object,
 ): Promise<Product> {
-  const parsed = productSchema.partial().safeParse(payload);
+  const parsed = updateSchema.safeParse(payload);
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Datos del producto inválidos");
   }
 
-  const updateData = { ...parsed.data } as Record<string, unknown>;
-  if (updateData.image && !updateData.image_url) {
-    updateData.image_url = updateData.image;
-    delete updateData.image;
-  }
-
   const { data, error } = await supabase
     .from("products")
-    .update(updateData)
+    .update(parsed.data)
     .eq("id", Number(id))
     .select()
     .maybeSingle();
 
-  throwIfError(error, "Error al actualizar el producto");
+  if (error) fail("Error al actualizar el producto", error);
   if (!data) throw new Error("Producto no encontrado");
   return mapRow(data as ProductRow);
 }
@@ -227,9 +238,8 @@ export async function deleteProduct(id: string | number): Promise<string> {
     .eq("id", Number(id))
     .select("id");
 
-  throwIfError(error, "Error al eliminar el producto");
-  // RLS puede filtrar silenciosamente: sin filas afectadas NO existía
-  // (o no eras admin). Antes el backend reportaba éxito igual — bug conocido.
+  if (error) fail("Error al eliminar el producto", error);
+  // RLS puede filtrar en silencio: sin filas afectadas, no existía o no eras admin.
   if (!data || data.length === 0) throw new Error("Producto no encontrado");
   return "Producto eliminado exitosamente";
 }
